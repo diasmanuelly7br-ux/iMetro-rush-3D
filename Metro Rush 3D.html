@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Metro Rush 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <!-- Three.js r128 principal com fallback automático via jsdelivr e fallback em Canvas 2D -->
+    <script id="three-cdn" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        (function ensureThreeLoaded() {
+            if (window.THREE) return;
+            const fallback = document.createElement('script');
+            fallback.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
+            document.head.appendChild(fallback);
+        })();
+    </script>
+    <style>
+        /* Evita seleção acidental de texto sem bloquear toques em botões */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Fredoka', sans-serif;
+            background: #0f172a;
+            touch-action: manipulation;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        button {
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+        .arcade-title {
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 5px 0 #1e1b4b, 0 8px 15px rgba(0, 0, 0, 0.45);
+        }
+        .arcade-text-shadow {
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+        }
+        .btn-arcade {
+            transition: transform 0.09s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.12s;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 20px rgba(0, 0, 0, 0.3);
+        }
+        .btn-arcade:hover {
+            transform: translateY(-2px) scale(1.03);
+            filter: brightness(1.07);
+        }
+        .btn-arcade:active {
+            transform: translateY(4px) scale(0.97);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        .animate-pulse-slow {
+            animation: pulseGlow 2.2s infinite ease-in-out;
+        }
+        @keyframes floatCoin {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-4px) rotate(8deg); }
+        }
+        .coin-icon-anim {
+            animation: floatCoin 2s infinite ease-in-out;
+        }
+        .powerup-bar-fill {
+            transition: width 0.08s linear;
+        }
+    </style>
+</head>
+<body>
+<div id="game-container">
+    <!-- HUD Superior durante a partida -->
+    <div id="hud" class="hidden fixed top-0 left-0 w-full p-3 sm:p-5 flex justify-between items-start pointer-events-none z-20">
+        <!-- Controles superiores esquerdos e power-ups ativos -->
+        <div class="flex flex-col gap-2 pointer-events-auto">
+            <div class="flex items-center gap-2">
+                <button id="btn-pause" type="button" aria-label="Pausar jogo" class="pointer-events-auto btn-arcade bg-amber-400 hover:bg-amber-300 text-indigo-950 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center border-2 border-white">
+                    <svg id="icon-pause" class="w-6 h-6 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                    <svg id="icon-play" class="w-6 h-6 hidden pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+                <button id="btn-sound" type="button" aria-label="Alternar som" class="pointer-events-auto btn-arcade bg-sky-400 hover:bg-sky-300 text-indigo-950 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center border-2 border-white">
+                    <svg id="icon-sound-on" class="w-6 h-6 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                    <svg id="icon-sound-off" class="w-6 h-6 hidden pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+                </button>
+                <button id="btn-board" type="button" title="Ativar Prancha Escudo (Tecla E / Duplo Toque)" class="pointer-events-auto btn-arcade bg-emerald-400 hover:bg-emerald-300 text-indigo-950 px-3 h-11 sm:h-12 rounded-2xl flex items-center gap-1.5 border-2 border-white font-bold text-sm">
+                    <span class="pointer-events-none">🛹</span>
+                    <span id="hud-board-count" class="pointer-events-none">1</span>
+                </button>
+            </div>
+
+            <div id="active-powerups" class="flex flex-col gap-2 mt-1 w-44 sm:w-52"></div>
+        </div>
+
+        <!-- Cronômetro central em destaque -->
+        <div class="pointer-events-none flex flex-col items-center">
+            <div id="stopwatch-box" class="bg-indigo-950/90 backdrop-blur-md border-2 border-cyan-400 rounded-2xl px-4 py-1.5 shadow-xl flex flex-col items-center transition-colors duration-200">
+                <span id="stopwatch-label" class="text-[10px] uppercase tracking-widest font-black text-cyan-300">Cronômetro</span>
+                <span id="hud-stopwatch" class="text-white font-black text-xl sm:text-2xl tabular-nums tracking-wider">00.000s</span>
+            </div>
+        </div>
+
+        <!-- Pontuação, multiplicador e moedas -->
+        <div class="flex flex-col items-end gap-1.5">
+            <div class="bg-indigo-950/80 backdrop-blur-md border-2 border-indigo-400/50 rounded-2xl px-4 py-1.5 flex items-center gap-3 shadow-lg">
+                <span id="hud-multiplier" class="bg-gradient-to-r from-amber-400 to-orange-500 text-indigo-950 font-black text-sm sm:text-base px-2.5 py-0.5 rounded-xl shadow">1x</span>
+                <span id="hud-score" class="text-white font-black text-2xl sm:text-3xl tracking-wider tabular-nums">000000</span>
+            </div>
+
+            <div class="bg-indigo-950/80 backdrop-blur-md border-2 border-amber-400/60 rounded-2xl px-3.5 py-1 flex items-center gap-2 shadow-lg">
+                <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-300 to-yellow-100 border-2 border-amber-600 flex items-center justify-center text-amber-800 font-black text-xs shadow-inner">$</div>
+                <span id="hud-coins" class="text-amber-300 font-extrabold text-lg sm:text-xl tabular-nums">0</span>
+            </div>
+
+            <div id="guard-warning" class="hidden bg-red-600/90 text-white text-xs sm:text-sm font-bold px-3 py-1 rounded-xl border border-white/60 animate-bounce shadow-lg">
+                🚨 GUARDA NA COLA!
+            </div>
+        </div>
+    </div>
+
+    <!-- Aviso na tela: O cronômetro parou (jogo continua rodando normalmente) -->
+    <div id="coin-stopped-banner" class="hidden fixed top-24 sm:top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div class="bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-indigo-950 font-black text-base sm:text-2xl px-6 py-2.5 rounded-2xl border-4 border-white shadow-2xl text-center">
+            ⏱️ O cronômetro parou — <span id="coin-stopped-time" class="underline">00.000s</span>
+        </div>
+    </div>
+
+    <!-- Banner de aviso rápido -->
+    <div id="toast-banner" class="pointer-events-none fixed top-40 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-all duration-300 transform -translate-y-4">
+        <div id="toast-text" class="bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-600 text-white font-black text-base sm:text-xl px-6 py-2 rounded-full border-2 border-white shadow-2xl tracking-wide">
+            SUPER TÊNIS ATIVO!
+        </div>
+    </div>
+
+    <!-- Menu Inicial -->
+    <div id="screen-start" class="fixed inset-0 z-30 flex flex-col items-center justify-between p-5 sm:p-8 bg-gradient-to-b from-sky-900/40 via-indigo-950/55 to-indigo-950/85 backdrop-blur-[2px] pointer-events-auto">
+        <div class="w-full max-w-xl flex justify-between items-center gap-3">
+            <div class="bg-indigo-950/85 border-2 border-amber-400/70 rounded-2xl px-4 py-2 flex items-center gap-2.5 shadow-xl">
+                <span class="text-2xl">🏆</span>
+                <div>
+                    <div class="text-[11px] uppercase tracking-wider text-indigo-300 font-bold">Recorde</div>
+                    <div id="menu-highscore" class="text-white font-black text-lg sm:text-xl leading-none">0</div>
+                </div>
+            </div>
+
+            <div class="bg-indigo-950/85 border-2 border-yellow-400/70 rounded-2xl px-4 py-2 flex items-center gap-2.5 shadow-xl">
+                <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-300 to-yellow-100 border-2 border-amber-600 flex items-center justify-center text-amber-900 font-black text-sm coin-icon-anim">$</div>
+                <div>
+                    <div class="text-[11px] uppercase tracking-wider text-amber-200 font-bold">Banco de Moedas</div>
+                    <div id="menu-total-coins" class="text-amber-300 font-black text-lg sm:text-xl leading-none">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-col items-center text-center my-auto px-2">
+            <div class="inline-block bg-gradient-to-r from-pink-500 via-amber-400 to-cyan-400 p-1 rounded-3xl shadow-2xl mb-3 transform -rotate-2">
+                <div class="bg-indigo-950 px-4 py-1 rounded-[20px]">
+                    <span class="text-xs sm:text-sm font-black tracking-widest uppercase bg-gradient-to-r from-amber-300 to-pink-400 bg-clip-text text-transparent">
+                        Edição Urbana 3D
+                    </span>
+                </div>
+            </div>
+
+            <h1 class="arcade-title text-5xl sm:text-7xl md:text-8xl text-white leading-none tracking-tight">
+                METRO <span class="bg-gradient-to-b from-amber-300 via-orange-400 to-red-500 bg-clip-text text-transparent">RUSH 3D</span>
+            </h1>
+            <p class="text-sky-100 font-bold text-sm sm:text-lg mt-3 max-w-md arcade-text-shadow">
+                Pegue a primeira moeda para parar o cronômetro e continue correndo pelos trilhos!
+            </p>
+
+            <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full max-w-lg">
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-2.5 text-center">
+                    <div class="text-xl mb-0.5">⬅️ ➡️</div>
+                    <div class="text-white text-xs font-bold">A / D ou Deslizar</div>
+                    <div class="text-sky-200 text-[11px]">Trocar Pista</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-2.5 text-center">
+                    <div class="text-xl mb-0.5">⬆️</div>
+                    <div class="text-white text-xs font-bold">W / Espaço / Cima</div>
+                    <div class="text-sky-200 text-[11px]">Pular</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-2.5 text-center">
+                    <div class="text-xl mb-0.5">⬇️</div>
+                    <div class="text-white text-xs font-bold">S / Baixo</div>
+                    <div class="text-sky-200 text-[11px]">Rolar / Descer</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-2.5 text-center">
+                    <div class="text-xl mb-0.5">🛹</div>
+                    <div class="text-white text-xs font-bold">Tecla E / 2x Toque</div>
+                    <div class="text-sky-200 text-[11px]">Prancha Escudo</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full flex flex-col items-center gap-3 pb-2 relative z-40">
+            <button id="btn-play" type="button" onclick="window.startMetroRush && window.startMetroRush()" class="pointer-events-auto btn-arcade animate-pulse-slow bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600 text-white font-black text-2xl sm:text-3xl px-14 py-4 sm:py-5 rounded-3xl border-4 border-white tracking-wider uppercase">
+                ▶ JOGAR
+            </button>
+            <div class="text-white/75 text-xs font-semibold">
+                Toque e arraste na tela ou use as setas do teclado
+            </div>
+        </div>
+    </div>
+
+    <!-- Tela de Pausa -->
+    <div id="screen-pause" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center p-6 bg-indigo-950/75 backdrop-blur-md pointer-events-auto">
+        <div class="bg-indigo-900/95 border-4 border-indigo-400 rounded-3xl p-7 sm:p-9 max-w-sm w-full text-center shadow-2xl">
+            <h2 class="arcade-title text-4xl text-white mb-2">PAUSADO</h2>
+            <p class="text-indigo-200 text-sm font-semibold mb-6">Respire fundo antes de voltar aos trilhos!</p>
+            <div class="flex flex-col gap-3.5">
+                <button id="btn-resume" type="button" class="pointer-events-auto btn-arcade bg-gradient-to-b from-lime-400 to-emerald-600 text-white font-black text-xl py-3.5 rounded-2xl border-2 border-white">
+                    CONTINUAR
+                </button>
+                <button id="btn-restart-pause" type="button" class="pointer-events-auto btn-arcade bg-gradient-to-b from-amber-400 to-orange-500 text-indigo-950 font-black text-lg py-3 rounded-2xl border-2 border-white">
+                    REINICIAR CORRIDA
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tela de Game Over -->
+    <div id="screen-gameover" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center p-5 bg-indigo-950/80 backdrop-blur-md pointer-events-auto">
+        <div class="bg-gradient-to-b from-indigo-900 to-slate-900 border-4 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl relative overflow-hidden">
+            <div id="new-record-badge" class="hidden mb-3 inline-block bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-indigo-950 font-black text-xs sm:text-sm px-4 py-1 rounded-full uppercase tracking-wider shadow-lg animate-bounce">
+                🎉 NOVO RECORDE! 🎉
+            </div>
+
+            <h2 class="arcade-title text-4xl sm:text-5xl text-rose-400 mb-1">FIM DE JOGO</h2>
+            <p id="gameover-reason" class="text-indigo-200 text-sm font-semibold mb-5">O guarda te alcançou nos trilhos!</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="bg-indigo-950/90 border-2 border-indigo-500/50 rounded-2xl p-3">
+                    <div class="text-xs uppercase font-bold text-indigo-300">Pontuação Final</div>
+                    <div id="go-score" class="text-white font-black text-2xl sm:text-3xl mt-0.5 tabular-nums">0</div>
+                </div>
+                <div class="bg-indigo-950/90 border-2 border-amber-400/50 rounded-2xl p-3">
+                    <div class="text-xs uppercase font-bold text-amber-300">Moedas Coletadas</div>
+                    <div id="go-coins" class="text-amber-300 font-black text-2xl sm:text-3xl mt-0.5 tabular-nums">+0</div>
+                </div>
+            </div>
+
+            <div class="bg-white/5 rounded-2xl px-4 py-2.5 mb-4 flex justify-between items-center text-sm">
+                <span class="text-indigo-200 font-bold">🏆 Melhor Recorde:</span>
+                <span id="go-highscore" class="text-amber-300 font-black text-lg tabular-nums">0</span>
+            </div>
+
+            <!-- Gancho pronto para integração futura de anúncio premiado / SDK -->
+            <button id="btn-reward-ad" type="button" class="pointer-events-auto w-full mb-4 btn-arcade bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 text-indigo-950 font-black text-sm sm:text-base py-3 rounded-2xl border-2 border-white flex items-center justify-center gap-2">
+                <span>🎬 ANÚNCIO (+50 MOEDAS)</span>
+            </button>
+
+            <div class="flex flex-col gap-3">
+                <button id="btn-retry" type="button" onclick="window.startMetroRush && window.startMetroRush()" class="pointer-events-auto btn-arcade bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600 text-white font-black text-xl sm:text-2xl py-4 rounded-2xl border-2 border-white uppercase tracking-wide">
+                    ↻ JOGAR NOVAMENTE
+                </button>
+                <button id="btn-home" type="button" class="pointer-events-auto btn-arcade bg-indigo-700 hover:bg-indigo-600 text-white font-bold text-sm py-2.5 rounded-xl border border-indigo-400">
+                    Voltar ao Menu Principal
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * METRO RUSH 3D - ARQUIVO ÚNICO COMPLETO (G.html)
+ * ============================================================================
+ */
+
+class SoundSystem {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+    }
+
+    init() {
+        try {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    this.ctx = new AudioCtx();
+                }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    }
+
+    playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.15, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, now);
+            if (freqEnd !== freqStart) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+            }
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        } catch (e) {}
+    }
+
+    playLaneSwitch() {
+        this.playTone(260, 420, 0.08, 'triangle', 0.12);
+    }
+
+    playJump(superJump = false) {
+        if (superJump) {
+            this.playTone(300, 880, 0.24, 'sine', 0.18);
+            this.playTone(450, 1100, 0.22, 'triangle', 0.1, 0.04);
+        } else {
+            this.playTone(220, 560, 0.16, 'sine', 0.16);
+        }
+    }
+
+    playRoll() {
+        this.playTone(340, 120, 0.14, 'triangle', 0.14);
+    }
+
+    playCoin(combo = 0) {
+        const pitchBoost = Math.min(combo * 28, 420);
+        this.playTone(880 + pitchBoost, 1320 + pitchBoost, 0.11, 'sine', 0.14);
+    }
+
+    playPowerup() {
+        this.playTone(440, 554, 0.1, 'triangle', 0.16, 0);
+        this.playTone(554, 659, 0.1, 'triangle', 0.16, 0.08);
+        this.playTone(659, 880, 0.18, 'triangle', 0.18, 0.16);
+    }
+
+    playStumble() {
+        this.playTone(190, 85, 0.22, 'sawtooth', 0.2);
+    }
+
+    playCrash() {
+        this.playTone(140, 42, 0.35, 'sawtooth', 0.25, 0);
+    }
+}
+
+function createGraffitiWallTexture(seedIndex = 0) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    const wallColors = ['#3b4252', '#434c5e', '#4c566a', '#374151'];
+    ctx.fillStyle = wallColors[seedIndex % wallColors.length];
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 24) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+        const shift = (y / 24) % 2 === 0 ? 0 : 24;
+        for (let x = shift; x < 512; x += 48) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y + 24);
+            ctx.stroke();
+        }
+    }
+
+    const palettes = [
+        ['#ff007f', '#00f5d4', '#fee440'],
+        ['#ff5400', '#ffbd00', '#00bbf9'],
+        ['#9b5de5', '#f15bb5', '#00f5d4'],
+        ['#06d6a0', '#ffd166', '#ef476f']
+    ];
+    const pal = palettes[seedIndex % palettes.length];
+
+    for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = pal[i % pal.length];
+        ctx.beginPath();
+        ctx.arc(80 + i * 72, 128 + Math.sin(i + seedIndex) * 28, 34 + (i % 3) * 10, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(256, 138);
+    ctx.rotate(((seedIndex % 3) - 1) * 0.06);
+    ctx.font = '900 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#111827';
+    const tags = ['RUSH!', 'METRO', 'SURF', '3D ART', 'SUBWAY'];
+    const word = tags[seedIndex % tags.length];
+    ctx.strokeText(word, 0, 0);
+    ctx.fillStyle = pal[2];
+    ctx.fillText(word, 0, 0);
+    ctx.restore();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    return texture;
+}
+
+function createTrackBedTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 3500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        ctx.fillStyle = Math.random() > 0.5 ? '#78716c' : '#44403c';
+        ctx.fillRect(x, y, 4, 4);
+    }
+
+    const laneCenters = [110, 256, 402];
+    laneCenters.forEach((cx) => {
+        ctx.fillStyle = '#3e2723';
+        for (let y = 0; y < 512; y += 32) {
+            ctx.fillRect(cx - 46, y + 6, 92, 16);
+        }
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cx - 34, 0, 7, 512);
+        ctx.fillRect(cx + 27, 0, 7, 512);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(cx - 32, 0, 2, 512);
+        ctx.fillRect(cx + 29, 0, 2, 512);
+    });
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 14);
+    return tex;
+}
+
+function formatStopwatch(seconds) {
+    const safe = Math.max(0, seconds);
+    const mins = Math.floor(safe / 60);
+    const rem = safe % 60;
+    const secStr = rem.toFixed(3).padStart(6, '0');
+    return mins > 0 ? `${String(mins).padStart(2, '0')}:${secStr}s` : `${secStr}s`;
+}
+
+// Constantes físicas rígidas e sem delay
+const LANES = [-2.7, 0, 2.7];
+const TRAIN_HEIGHT = 2.9;
+const GRAVITY = -78;
+const JUMP_VELOCITY = 22;
+const SUPER_JUMP_VELOCITY = 30.8;
+const SLAM_VELOCITY = -44;
+const LANE_SWITCH_SPEED = 38;
+const FALL_DELAY_MS = 1500;
+
+const STATE = {
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    FALLING: 'FALLING',
+    GAMEOVER: 'GAMEOVER'
+};
+
+class MetroRushGame {
+    constructor() {
+        this.container = document.getElementById('game-container');
+        this.sound = new SoundSystem();
+
+        this.highScore = 0;
+        this.totalCoins = 0;
+        try {
+            this.highScore = parseInt(localStorage.getItem('metrorush_highscore') || '0', 10) || 0;
+            this.totalCoins = parseInt(localStorage.getItem('metrorush_totalcoins') || '0', 10) || 0;
+        } catch (e) {}
+
+        this.state = STATE.MENU;
+        this.score = 0;
+        this.coins = 0;
+        this.stopwatchTime = 0;
+        this.stopwatchStopped = false;
+        this.coinCombo = 0;
+        this.coinComboTimer = 0;
+        this.baseSpeed = 24;
+        this.currentSpeed = 24;
+        this.maxSpeed = 54;
+        this.distanceTraveled = 0;
+        this.nextSpawnZ = -35;
+        this.lastTapTime = 0;
+
+        this.currentLane = 1;
+        this.targetX = LANES[1];
+        this.playerY = 0;
+        this.playerVy = 0;
+        this.groundY = 0;
+        this.isJumping = false;
+        this.isRolling = false;
+        this.rollTimer = 0;
+        this.runCycle = 0;
+        this.jumpBufferTimer = 0;
+
+        this.fallTimer = 0;
+        this.fallReason = '';
+        this.fallAngle = 0;
+
+        this.guardDistance = 3.8;
+        this.guardAlertTimer = 3.5;
+
+        this.powerups = {
+            magnet: 0,
+            superShoes: 0,
+            multiplier: 0,
+            hoverboard: 0
+        };
+        this.hoverboardCharges = 1;
+
+        this.sceneryChunks = [];
+        this.obstacles = [];
+        this.coinsList = [];
+        this.powerupItems = [];
+        this.particles = [];
+        this.fallback2D = false;
+        this.fallbackCanvas = null;
+        this.fallbackCtx = null;
+
+        this.initRenderer();
+        this.bindEvents();
+        this.updateMenuUI();
+
+        this.clock = {
+            last: performance.now(),
+            getDelta() {
+                const now = performance.now();
+                const dt = (now - this.last) / 1000;
+                this.last = now;
+                return dt;
+            }
+        };
+        this.animate = this.animate.bind(this);
+        requestAnimationFrame(this.animate);
+    }
+
+    initRenderer() {
+        try {
+            if (!window.THREE) {
+                throw new Error('Three.js não disponível.');
+            }
+            this.initThree();
+            this.initLights();
+            this.initEnvironment();
+            this.createPlayer();
+            this.createGuard();
+            this.domInputTarget = this.renderer.domElement;
+        } catch (err) {
+            this.fallback2D = true;
+            const canvas = document.createElement('canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            canvas.style.position = 'absolute';
+            canvas.style.inset = '0';
+            canvas.style.zIndex = '1';
+            this.container.insertBefore(canvas, this.container.firstChild);
+            this.fallbackCanvas = canvas;
+            this.fallbackCtx = canvas.getContext('2d');
+            this.domInputTarget = canvas;
+        }
+    }
+
+    initThree() {
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x60a5fa);
+        this.scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0085);
+
+        this.camera = new THREE.PerspectiveCamera(
+            62,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            220
+        );
+        this.camera.position.set(0, 6.2, 10.5);
+        this.camera.lookAt(0, 2.0, -12);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.domElement.style.position = 'absolute';
+        this.renderer.domElement.style.inset = '0';
+        this.renderer.domElement.style.zIndex = '1';
+        this.container.insertBefore(this.renderer.domElement, this.container.firstChild);
+    }
+
+    initLights() {
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
+        hemiLight.position.set(0, 40, 0);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+        dirLight.position.set(18, 36, 22);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 110;
+        const d = 24;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        this.scene.add(dirLight);
+    }
+
+    initEnvironment() {
+        this.trackTexture = createTrackBedTexture();
+        const groundGeo = new THREE.PlaneGeometry(11.5, 260);
+        const groundMat = new THREE.MeshStandardMaterial({
+            map: this.trackTexture,
+            roughness: 0.9
+        });
+        this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        this.groundMesh.rotation.x = -Math.PI / 2;
+        this.groundMesh.position.set(0, 0, -95);
+        this.groundMesh.receiveShadow = true;
+        this.scene.add(this.groundMesh);
+
+        const curbGeo = new THREE.BoxGeometry(1.4, 0.45, 260);
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+        [-6.1, 6.1].forEach((xPos) => {
+            const curb = new THREE.Mesh(curbGeo, curbMat);
+            curb.position.set(xPos, 0.22, -95);
+            curb.receiveShadow = true;
+            this.scene.add(curb);
+        });
+
+        this.wallTextures = [
+            createGraffitiWallTexture(0),
+            createGraffitiWallTexture(1),
+            createGraffitiWallTexture(2),
+            createGraffitiWallTexture(3)
+        ];
+
+        const chunkLength = 24;
+        for (let i = 0; i < 10; i++) {
+            const chunk = this.createSceneryChunk(i);
+            chunk.position.z = 20 - i * chunkLength;
+            this.scene.add(chunk);
+            this.sceneryChunks.push(chunk);
+        }
+    }
+
+    createSceneryChunk(index) {
+        const group = new THREE.Group();
+        const wallGeo = new THREE.BoxGeometry(1.2, 5.2, 24);
+        const wallMat = new THREE.MeshStandardMaterial({
+            map: this.wallTextures[index % this.wallTextures.length],
+            roughness: 0.75
+        });
+
+        const leftWall = new THREE.Mesh(wallGeo, wallMat);
+        leftWall.position.set(-7.2, 2.6, 0);
+        leftWall.receiveShadow = true;
+        group.add(leftWall);
+
+        const rightWall = new THREE.Mesh(wallGeo, wallMat);
+        rightWall.position.set(7.2, 2.6, 0);
+        rightWall.receiveShadow = true;
+        group.add(rightWall);
+
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 });
+        const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        [-6.2, 6.2].forEach((x) => {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 8), poleMat);
+            pole.position.set(x, 3.75, 0);
+            group.add(pole);
+
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(x < 0 ? 1.4 : -1.4, 0.12, 0.12), poleMat);
+            arm.position.set(x + (x < 0 ? 0.6 : -0.6), 7.4, 0);
+            group.add(arm);
+
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampMat);
+            lamp.position.set(x + (x < 0 ? 1.2 : -1.2), 7.25, 0);
+            group.add(lamp);
+        });
+
+        const bColors = [0x3b82f6, 0xf97316, 0x8b5cf6, 0xec4899, 0x14b8a6, 0xeab308];
+        [-14.5, 14.5].forEach((bx, sideIdx) => {
+            const h = 14 + ((index * 5 + sideIdx * 7) % 14);
+            const bGeo = new THREE.BoxGeometry(9, h, 20);
+            const bMat = new THREE.MeshStandardMaterial({
+                color: bColors[(index + sideIdx * 2) % bColors.length],
+                roughness: 0.7
+            });
+            const building = new THREE.Mesh(bGeo, bMat);
+            building.position.set(bx, h / 2, 0);
+            group.add(building);
+        });
+
+        return group;
+    }
+
+    createPlayer() {
+        this.playerGroup = new THREE.Group();
+        this.playerBody = new THREE.Group();
+        this.playerGroup.add(this.playerBody);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.5 });
+        const hoodieMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+        const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 });
+        const capMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3 });
+        const backpackMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.5 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.95, 0.48), hoodieMat);
+        torso.position.y = 1.32;
+        torso.castShadow = true;
+        this.playerBody.add(torso);
+
+        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.32), backpackMat);
+        backpack.position.set(0, 1.36, 0.36);
+        backpack.castShadow = true;
+        this.playerBody.add(backpack);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.66), skinMat);
+        head.position.y = 2.16;
+        head.castShadow = true;
+        this.playerBody.add(head);
+
+        const capCrown = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.7), capMat);
+        capCrown.position.y = 2.48;
+        this.playerBody.add(capCrown);
+
+        const capVisor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.35), capMat);
+        capVisor.position.set(0, 2.38, 0.45);
+        this.playerBody.add(capVisor);
+
+        const armGeo = new THREE.BoxGeometry(0.24, 0.78, 0.24);
+        this.leftArm = new THREE.Mesh(armGeo, hoodieMat);
+        this.leftArm.position.set(-0.56, 1.32, 0);
+        this.leftArm.castShadow = true;
+        this.playerBody.add(this.leftArm);
+
+        this.rightArm = new THREE.Mesh(armGeo, hoodieMat);
+        this.rightArm.position.set(0.56, 1.32, 0);
+        this.rightArm.castShadow = true;
+        this.playerBody.add(this.rightArm);
+
+        const legGeo = new THREE.BoxGeometry(0.3, 0.78, 0.32);
+        this.leftLeg = new THREE.Group();
+        this.leftLeg.position.set(-0.22, 0.82, 0);
+        const lLegMesh = new THREE.Mesh(legGeo, jeansMat);
+        lLegMesh.position.y = -0.35;
+        lLegMesh.castShadow = true;
+        const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.5), shoeMat);
+        lShoe.position.set(0, -0.74, -0.08);
+        this.leftLeg.add(lLegMesh, lShoe);
+        this.playerBody.add(this.leftLeg);
+
+        this.rightLeg = new THREE.Group();
+        this.rightLeg.position.set(0.22, 0.82, 0);
+        const rLegMesh = new THREE.Mesh(legGeo, jeansMat);
+        rLegMesh.position.y = -0.35;
+        rLegMesh.castShadow = true;
+        const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.5), shoeMat);
+        rShoe.position.set(0, -0.74, -0.08);
+        this.rightLeg.add(rLegMesh, rShoe);
+        this.playerBody.add(this.rightLeg);
+
+        this.hoverboardMesh = new THREE.Group();
+        const boardDeck = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 0.14, 2.1),
+            new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45 })
+        );
+        const boardGlow = new THREE.Mesh(
+            new THREE.BoxGeometry(1.3, 0.06, 2.25),
+            new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.65 })
+        );
+        this.hoverboardMesh.add(boardDeck, boardGlow);
+        this.hoverboardMesh.position.y = 0.08;
+        this.hoverboardMesh.visible = false;
+        this.playerGroup.add(this.hoverboardMesh);
+
+        const auraGeo = new THREE.RingGeometry(0.85, 1.15, 24);
+        const auraMat = new THREE.MeshBasicMaterial({
+            color: 0xf43f5e,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.7
+        });
+        this.magnetAura = new THREE.Mesh(auraGeo, auraMat);
+        this.magnetAura.rotation.x = -Math.PI / 2;
+        this.magnetAura.position.y = 0.06;
+        this.magnetAura.visible = false;
+        this.playerGroup.add(this.magnetAura);
+
+        this.scene.add(this.playerGroup);
+    }
+
+    createGuard() {
+        this.guardGroup = new THREE.Group();
+        const uniformMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.5 });
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0x172554, roughness: 0.4 });
+        const badgeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 0.56), uniformMat);
+        body.position.y = 1.35;
+        body.castShadow = true;
+        this.guardGroup.add(body);
+
+        const badge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.06), badgeMat);
+        badge.position.set(-0.22, 1.55, -0.3);
+        this.guardGroup.add(badge);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), skinMat);
+        head.position.y = 2.22;
+        this.guardGroup.add(head);
+
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 0.28, 12), hatMat);
+        cap.position.y = 2.62;
+        this.guardGroup.add(cap);
+
+        const legGeo = new THREE.BoxGeometry(0.32, 0.8, 0.34);
+        this.guardLeftLeg = new THREE.Mesh(legGeo, uniformMat);
+        this.guardLeftLeg.position.set(-0.24, 0.45, 0);
+        this.guardRightLeg = new THREE.Mesh(legGeo, uniformMat);
+        this.guardRightLeg.position.set(0.24, 0.45, 0);
+        this.guardGroup.add(this.guardLeftLeg, this.guardRightLeg);
+
+        this.guardGroup.position.set(0, 0, 3.8);
+        this.scene.add(this.guardGroup);
+    }
+
+    bindEvents() {
+        window.addEventListener('resize', () => {
+            if (this.fallback2D && this.fallbackCanvas) {
+                this.fallbackCanvas.width = window.innerWidth;
+                this.fallbackCanvas.height = window.innerHeight;
+                return;
+            }
+            if (this.camera && this.renderer) {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Escape' || e.code === 'KeyP') {
+                if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) {
+                    this.togglePause();
+                }
+                return;
+            }
+
+            if (this.state === STATE.MENU && (e.code === 'Space' || e.code === 'Enter')) {
+                e.preventDefault();
+                this.startGame();
+                return;
+            }
+
+            if (this.state !== STATE.PLAYING) return;
+
+            switch (e.code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    e.preventDefault();
+                    this.moveLane(-1);
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    e.preventDefault();
+                    this.moveLane(1);
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                case 'Space':
+                    e.preventDefault();
+                    this.jump();
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    e.preventDefault();
+                    this.roll();
+                    break;
+                case 'KeyE':
+                case 'ShiftLeft':
+                    e.preventDefault();
+                    this.activateHoverboard();
+                    break;
+            }
+        });
+
+        // Gesto de deslize disparando imediatamente aos 18px sem esperar soltar
+        let startX = 0;
+        let startY = 0;
+        let isPointerDown = false;
+        let gestureTriggered = false;
+        const SWIPE_THRESHOLD = 18;
+
+        const onPointerStart = (x, y) => {
+            startX = x;
+            startY = y;
+            isPointerDown = true;
+            gestureTriggered = false;
+        };
+
+        const onPointerMove = (x, y) => {
+            if (!isPointerDown || gestureTriggered || this.state !== STATE.PLAYING) return;
+            const dx = x - startX;
+            const dy = y - startY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+
+            if (Math.max(absX, absY) >= SWIPE_THRESHOLD) {
+                gestureTriggered = true;
+                if (absX > absY) {
+                    this.moveLane(dx > 0 ? 1 : -1);
+                } else {
+                    if (dy < 0) this.jump();
+                    else this.roll();
+                }
+            }
+        };
+
+        const onPointerEnd = () => {
+            if (!isPointerDown) return;
+            isPointerDown = false;
+            if (this.state !== STATE.PLAYING) return;
+
+            if (!gestureTriggered) {
+                const now = performance.now();
+                if (now - this.lastTapTime < 280) {
+                    this.activateHoverboard();
+                }
+                this.lastTapTime = now;
+            }
+        };
+
+        const inputEl = this.domInputTarget || document.body;
+        inputEl.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                onPointerStart(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        inputEl.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        inputEl.addEventListener('touchend', () => onPointerEnd(), { passive: true });
+        inputEl.addEventListener('mousedown', (e) => onPointerStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => onPointerEnd());
+
+        const bindButtonAction = (id, action) => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            let lastTrigger = 0;
+            const trigger = (e) => {
+                if (e) {
+                    e.stopPropagation();
+                    if (e.type === 'touchend') e.preventDefault();
+                }
+                const now = performance.now();
+                if (now - lastTrigger < 220) return;
+                lastTrigger = now;
+                action();
+            };
+            btn.addEventListener('click', trigger);
+            btn.addEventListener('pointerdown', trigger);
+            btn.addEventListener('touchend', trigger, { passive: false });
+        };
+
+        bindButtonAction('btn-play', () => this.startGame());
+        bindButtonAction('btn-retry', () => this.startGame());
+        bindButtonAction('btn-restart-pause', () => this.startGame());
+        bindButtonAction('btn-pause', () => this.togglePause());
+        bindButtonAction('btn-resume', () => this.togglePause());
+        bindButtonAction('btn-board', () => this.activateHoverboard());
+        bindButtonAction('btn-reward-ad', () => {
+            this.showRewardedAd(50, (rewarded) => {
+                if (rewarded) {
+                    this.coins += 50;
+                    this.totalCoins += 50;
+                    try {
+                        localStorage.setItem('metrorush_totalcoins', String(this.totalCoins));
+                    } catch (e) {}
+                    document.getElementById('go-coins').textContent = `+${this.coins}`;
+                    this.showToast('🎬 +50 MOEDAS RECEBIDAS!');
+                }
+            });
+        });
+
+        bindButtonAction('btn-home', () => {
+            this.state = STATE.MENU;
+            document.getElementById('screen-gameover').classList.add('hidden');
+            document.getElementById('coin-stopped-banner').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('screen-start').classList.remove('hidden');
+            this.updateMenuUI();
+        });
+
+        bindButtonAction('btn-sound', () => {
+            const isMuted = this.sound.toggleMute();
+            document.getElementById('icon-sound-on').classList.toggle('hidden', isMuted);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', !isMuted);
+        });
+    }
+
+    // Método pronto para integração futura de anúncio premiado / SDK
+    showRewardedAd(rewardAmount, onComplete) {
+        if (window.AdSdk && typeof window.AdSdk.showRewarded === 'function') {
+            window.AdSdk.showRewarded({
+                rewardAmount,
+                onReward: () => onComplete(true),
+                onDismiss: () => onComplete(false)
+            });
+            return;
+        }
+        onComplete(true);
+    }
+
+    moveLane(dir) {
+        const nextLane = Math.max(0, Math.min(2, this.currentLane + dir));
+        if (nextLane !== this.currentLane) {
+            this.currentLane = nextLane;
+            this.targetX = LANES[this.currentLane];
+            this.sound.playLaneSwitch();
+        }
+    }
+
+    jump() {
+        if (!this.isJumping) {
+            const hasSuperShoes = this.powerups.superShoes > 0;
+            this.playerVy = hasSuperShoes ? SUPER_JUMP_VELOCITY : JUMP_VELOCITY;
+            this.isJumping = true;
+            this.isRolling = false;
+            this.rollTimer = 0;
+            this.jumpBufferTimer = 0;
+            if (!this.fallback2D) {
+                this.playerBody.scale.y = 1;
+                this.playerBody.rotation.x = 0.06;
+            }
+            this.sound.playJump(hasSuperShoes);
+        } else {
+            this.jumpBufferTimer = 0.14;
+        }
+    }
+
+    roll() {
+        this.isRolling = true;
+        this.rollTimer = 0.48;
+        this.jumpBufferTimer = 0;
+        if (!this.fallback2D) {
+            this.playerBody.scale.y = 0.5;
+            this.playerBody.rotation.x = -0.22;
+        }
+        if (this.isJumping) {
+            this.playerVy = SLAM_VELOCITY;
+        }
+        this.sound.playRoll();
+    }
+
+    activateHoverboard() {
+        if (this.powerups.hoverboard > 0) return;
+        if (this.hoverboardCharges <= 0) {
+            this.showToast('SEM PRANCHAS! COLETE MAIS NOS TRILHOS');
+            return;
+        }
+        this.hoverboardCharges--;
+        this.powerups.hoverboard = 12;
+        if (!this.fallback2D) {
+            this.hoverboardMesh.visible = true;
+        }
+        this.sound.playPowerup();
+        this.showToast('🛹 PRANCHA ESCUDO ATIVA!');
+        this.spawnBurstParticles({ x: this.playerGroup ? this.playerGroup.position.x : LANES[this.currentLane], y: this.playerY, z: 0 }, 0x06b6d4, 16);
+        this.updateHUD();
+    }
+
+    // Para o cronômetro ao pegar uma moeda, mantém o jogo rodando normalmente e exibe o aviso
+    stopStopwatchOnCoin() {
+        if (this.stopwatchStopped) return;
+        this.stopwatchStopped = true;
+        const formatted = formatStopwatch(this.stopwatchTime);
+
+        document.getElementById('hud-stopwatch').textContent = formatted;
+        document.getElementById('stopwatch-label').textContent = 'O cronômetro parou';
+        document.getElementById('stopwatch-box').classList.remove('border-cyan-400');
+        document.getElementById('stopwatch-box').classList.add('border-amber-400', 'bg-amber-950/90');
+        document.getElementById('coin-stopped-time').textContent = formatted;
+        document.getElementById('coin-stopped-banner').classList.remove('hidden');
+    }
+
+    startGame() {
+        this.sound.init();
+
+        if (!this.fallback2D) {
+            this.obstacles.forEach((o) => this.scene.remove(o.mesh));
+            this.coinsList.forEach((c) => this.scene.remove(c.mesh));
+            this.powerupItems.forEach((p) => this.scene.remove(p.mesh));
+            this.particles.forEach((pt) => this.scene.remove(pt.mesh));
+        }
+        this.obstacles = [];
+        this.coinsList = [];
+        this.powerupItems = [];
+        this.particles = [];
+
+        this.state = STATE.PLAYING;
+        this.score = 0;
+        this.coins = 0;
+        this.stopwatchTime = 0;
+        this.stopwatchStopped = false;
+        this.coinCombo = 0;
+        this.coinComboTimer = 0;
+        this.currentSpeed = this.baseSpeed;
+        this.distanceTraveled = 0;
+        this.nextSpawnZ = -32;
+
+        this.currentLane = 1;
+        this.targetX = LANES[1];
+        this.playerY = 0;
+        this.playerVy = 0;
+        this.groundY = 0;
+        this.isJumping = false;
+        this.isRolling = false;
+        this.rollTimer = 0;
+        this.jumpBufferTimer = 0;
+        this.fallTimer = 0;
+        this.fallReason = '';
+        this.fallAngle = 0;
+
+        if (!this.fallback2D) {
+            this.playerGroup.position.set(0, 0, 0);
+            this.playerBody.scale.set(1, 1, 1);
+            this.playerBody.rotation.set(0.06, 0, 0);
+            this.hoverboardMesh.visible = false;
+            this.magnetAura.visible = false;
+        }
+
+        this.powerups = { magnet: 0, superShoes: 0, multiplier: 0, hoverboard: 0 };
+        this.hoverboardCharges = 1;
+
+        this.guardDistance = 2.6;
+        this.guardAlertTimer = 4.0;
+        if (!this.fallback2D) {
+            this.guardGroup.position.set(0, 0, this.guardDistance);
+        }
+
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('screen-pause').classList.add('hidden');
+        document.getElementById('screen-gameover').classList.add('hidden');
+        document.getElementById('coin-stopped-banner').classList.add('hidden');
+        document.getElementById('stopwatch-label').textContent = 'Cronômetro';
+        document.getElementById('stopwatch-box').classList.remove('border-amber-400', 'bg-amber-950/90');
+        document.getElementById('stopwatch-box').classList.add('border-cyan-400');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('icon-pause').classList.remove('hidden');
+        document.getElementById('icon-play').classList.add('hidden');
+
+        this.updateHUD();
+        this.clock.getDelta();
+    }
+
+    togglePause() {
+        if (this.state === STATE.PLAYING) {
+            this.state = STATE.PAUSED;
+            document.getElementById('screen-pause').classList.remove('hidden');
+            document.getElementById('icon-pause').classList.add('hidden');
+            document.getElementById('icon-play').classList.remove('hidden');
+        } else if (this.state === STATE.PAUSED) {
+            this.state = STATE.PLAYING;
+            document.getElementById('screen-pause').classList.add('hidden');
+            document.getElementById('icon-pause').classList.remove('hidden');
+            document.getElementById('icon-play').classList.add('hidden');
+            this.clock.getDelta();
+        }
+    }
+
+    // Queda simples para trás por 1,5s (1500ms) antes de exibir a tela de Game Over
+    beginFallBack(reason = 'Você bateu em um obstáculo!') {
+        if (this.state !== STATE.PLAYING) return;
+        this.state = STATE.FALLING;
+        this.fallTimer = FALL_DELAY_MS / 1000;
+        this.fallReason = reason;
+        this.fallAngle = 0;
+        this.isJumping = false;
+        this.isRolling = false;
+        this.playerVy = Math.max(this.playerVy, 4.5);
+
+        if (!this.fallback2D) {
+            this.playerBody.scale.set(1, 1, 1);
+            this.spawnBurstParticles(this.playerGroup.position, 0xfacc15, 16);
+            this.guardGroup.position.x = this.playerGroup.position.x;
+            this.guardGroup.position.y = this.playerY;
+            this.guardGroup.position.z = 1.4;
+        }
+
+        this.sound.playCrash();
+    }
+
+    updateFallingBack(dt) {
+        this.fallTimer -= dt;
+
+        this.fallAngle = Math.min(Math.PI * 0.48, this.fallAngle + dt * 4.2);
+        if (!this.fallback2D) {
+            this.playerBody.rotation.x = -this.fallAngle;
+            this.playerBody.rotation.z = 0;
+        }
+
+        this.playerVy += GRAVITY * 0.75 * dt;
+        this.playerY += this.playerVy * dt;
+        if (this.playerY <= 0) {
+            this.playerY = 0;
+            this.playerVy = 0;
+        }
+        if (!this.fallback2D) {
+            this.playerGroup.position.y = this.playerY;
+        }
+
+        this.updateParticles(dt);
+
+        if (this.fallTimer <= 0) {
+            this.finalizeGameOver();
+        }
+    }
+
+    finalizeGameOver() {
+        this.state = STATE.GAMEOVER;
+
+        const finalScore = Math.floor(this.score);
+        let isNewRecord = false;
+        if (finalScore > this.highScore) {
+            this.highScore = finalScore;
+            isNewRecord = true;
+            try {
+                localStorage.setItem('metrorush_highscore', String(this.highScore));
+            } catch (e) {}
+        }
+
+        this.totalCoins += this.coins;
+        try {
+            localStorage.setItem('metrorush_totalcoins', String(this.totalCoins));
+        } catch (e) {}
+
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('coin-stopped-banner').classList.add('hidden');
+        document.getElementById('screen-gameover').classList.remove('hidden');
+        document.getElementById('gameover-reason').textContent = this.fallReason;
+        document.getElementById('go-score').textContent = finalScore.toLocaleString('pt-BR');
+        document.getElementById('go-coins').textContent = `+${this.coins}`;
+        document.getElementById('go-highscore').textContent = this.highScore.toLocaleString('pt-BR');
+        document.getElementById('new-record-badge').classList.toggle('hidden', !isNewRecord);
+    }
+
+    showToast(text) {
+        const banner = document.getElementById('toast-banner');
+        const label = document.getElementById('toast-text');
+        label.textContent = text;
+        banner.classList.remove('opacity-0', '-translate-y-4');
+        banner.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(this.toastTimeout);
+        this.toastTimeout = setTimeout(() => {
+            banner.classList.remove('opacity-100', 'translate-y-0');
+            banner.classList.add('opacity-0', '-translate-y-4');
+        }, 1800);
+    }
+
+    updateMenuUI() {
+        document.getElementById('menu-highscore').textContent = this.highScore.toLocaleString('pt-BR');
+        document.getElementById('menu-total-coins').textContent = this.totalCoins.toLocaleString('pt-BR');
+    }
+
+    spawnWave() {
+        const zBase = this.nextSpawnZ;
+        const patternRoll = Math.random();
+
+        const lanes = [0, 1, 2];
+        for (let i = lanes.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+        }
+
+        if (patternRoll < 0.34) {
+            const trainLen = 15 + Math.random() * 5;
+            const hasRamp = Math.random() < 0.45;
+            const isMoving = !hasRamp && Math.random() < 0.35;
+
+            this.createTrain(lanes[0], zBase - trainLen * 0.5, trainLen, hasRamp, isMoving);
+
+            if (hasRamp) {
+                this.spawnCoinLine(lanes[0], zBase - 3, zBase - trainLen + 2, TRAIN_HEIGHT + 0.75, 6);
+            }
+
+            const secondType = Math.random() < 0.5 ? 'lowBarrier' : 'highBarrier';
+            this.createBarrier(lanes[1], zBase - 4, secondType);
+            this.spawnCoinArc(lanes[1], zBase - 4, secondType === 'lowBarrier');
+
+            this.spawnCoinLine(lanes[2], zBase - 1, zBase - 14, 0.75, 5);
+            if (Math.random() < 0.24) {
+                this.spawnPowerupItem(lanes[2], zBase - 16, 0.9);
+            }
+
+            this.nextSpawnZ = zBase - trainLen - 16;
+        } else if (patternRoll < 0.68) {
+            const b1 = Math.random() < 0.5 ? 'lowBarrier' : 'highBarrier';
+            const b2 = Math.random() < 0.5 ? 'lowBarrier' : 'highBarrier';
+            this.createBarrier(lanes[0], zBase, b1);
+            this.createBarrier(lanes[1], zBase - 3, b2);
+
+            this.spawnCoinArc(lanes[0], zBase, b1 === 'lowBarrier');
+            this.spawnCoinLine(lanes[2], zBase + 2, zBase - 10, 0.75, 5);
+
+            if (Math.random() < 0.2) {
+                this.spawnPowerupItem(lanes[1], zBase - 3, b2 === 'lowBarrier' ? 2.4 : 0.8);
+            }
+
+            this.nextSpawnZ = zBase - 22;
+        } else {
+            const len1 = 16;
+            const len2 = 16;
+            this.createTrain(lanes[0], zBase - len1 * 0.5, len1, true, false);
+            this.createTrain(lanes[1], zBase - len2 * 0.5 - 3, len2, false, false);
+            this.createBarrier(lanes[2], zBase - 2, 'fullBlock');
+
+            this.spawnCoinLine(lanes[0], zBase - 4, zBase - len1 + 1, TRAIN_HEIGHT + 0.75, 5);
+            this.spawnCoinLine(lanes[1], zBase - 5, zBase - len2 - 1, TRAIN_HEIGHT + 0.75, 5);
+
+            if (Math.random() < 0.28) {
+                this.spawnPowerupItem(lanes[1], zBase - len2, TRAIN_HEIGHT + 0.95);
+            }
+
+            this.nextSpawnZ = zBase - len1 - 19;
+        }
+    }
+
+    createTrain(lane, centerZ, length, hasRamp = false, isMoving = false) {
+        const rampLength = hasRamp ? 4.4 : 0;
+        if (this.fallback2D) {
+            this.obstacles.push({
+                type: 'train',
+                x: LANES[lane],
+                z: centerZ,
+                lane,
+                length,
+                hasRamp,
+                rampLength,
+                speedOffset: isMoving ? 11 : 0
+            });
+            return;
+        }
+
+        const group = new THREE.Group();
+        const trainColors = [
+            { body: 0x2563eb, stripe: 0xfacc15 },
+            { body: 0xdc2626, stripe: 0xf8fafc },
+            { body: 0x059669, stripe: 0xfde047 },
+            { body: 0x7c3aed, stripe: 0x38bdf8 }
+        ];
+        const scheme = trainColors[Math.floor(Math.random() * trainColors.length)];
+
+        const bodyMat = new THREE.MeshStandardMaterial({ color: scheme.body, roughness: 0.35, metalness: 0.2 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: scheme.stripe, roughness: 0.4 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+        const windowMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.8 });
+        const lightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+        const mainBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, TRAIN_HEIGHT - 0.15, length), bodyMat);
+        mainBox.position.y = (TRAIN_HEIGHT - 0.15) / 2;
+        mainBox.castShadow = true;
+        mainBox.receiveShadow = true;
+        group.add(mainBox);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.18, length - 0.2), roofMat);
+        roof.position.y = TRAIN_HEIGHT;
+        group.add(roof);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, length + 0.04), stripeMat);
+        stripe.position.y = 1.25;
+        group.add(stripe);
+
+        const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.85, 0.08), windowMat);
+        frontWin.position.set(0, 2.05, length / 2 + 0.02);
+        group.add(frontWin);
+
+        [-0.65, 0.65].forEach((hx) => {
+            const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), lightMat);
+            hl.rotation.x = Math.PI / 2;
+            hl.position.set(hx, 0.75, length / 2 + 0.03);
+            group.add(hl);
+        });
+
+        if (hasRamp) {
+            const rampGeo = new THREE.BoxGeometry(2.1, 0.25, 5.2);
+            const rampMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+            const ramp = new THREE.Mesh(rampGeo, rampMat);
+            ramp.position.set(0, TRAIN_HEIGHT * 0.5, length / 2 + rampLength * 0.48);
+            ramp.rotation.x = Math.atan2(TRAIN_HEIGHT, rampLength);
+            ramp.castShadow = true;
+            ramp.receiveShadow = true;
+            group.add(ramp);
+        }
+
+        group.position.set(LANES[lane], 0, centerZ);
+        this.scene.add(group);
+
+        this.obstacles.push({
+            type: 'train',
+            mesh: group,
+            x: LANES[lane],
+            z: centerZ,
+            lane,
+            length,
+            hasRamp,
+            rampLength,
+            speedOffset: isMoving ? 11 : 0
+        });
+    }
+
+    createBarrier(lane, zPos, barrierType) {
+        if (this.fallback2D) {
+            this.obstacles.push({
+                type: barrierType,
+                x: LANES[lane],
+                z: zPos,
+                lane,
+                length: 0.6,
+                hasRamp: false,
+                rampLength: 0,
+                speedOffset: 0
+            });
+            return;
+        }
+
+        const group = new THREE.Group();
+        const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+
+        [-0.95, 0.95].forEach((px) => {
+            const h = barrierType === 'lowBarrier' ? 1.15 : 2.65;
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, h, 0.16), postMat);
+            post.position.set(px, h / 2, 0);
+            post.castShadow = true;
+            group.add(post);
+        });
+
+        const makeStripedBoard = (yPos, height) => {
+            const board = new THREE.Group();
+            const segs = 5;
+            const segW = 2.1 / segs;
+            for (let i = 0; i < segs; i++) {
+                const seg = new THREE.Mesh(
+                    new THREE.BoxGeometry(segW, height, 0.14),
+                    i % 2 === 0 ? redMat : whiteMat
+                );
+                seg.position.set(-1.05 + segW * (i + 0.5), yPos, 0);
+                seg.castShadow = true;
+                board.add(seg);
+            }
+            return board;
+        };
+
+        if (barrierType === 'lowBarrier') {
+            group.add(makeStripedBoard(0.85, 0.48));
+        } else if (barrierType === 'highBarrier') {
+            group.add(makeStripedBoard(2.15, 0.72));
+        } else {
+            group.add(makeStripedBoard(0.85, 0.55));
+            group.add(makeStripedBoard(1.95, 0.65));
+        }
+
+        group.position.set(LANES[lane], 0, zPos);
+        this.scene.add(group);
+
+        this.obstacles.push({
+            type: barrierType,
+            mesh: group,
+            x: LANES[lane],
+            z: zPos,
+            lane,
+            length: 0.6,
+            hasRamp: false,
+            rampLength: 0,
+            speedOffset: 0
+        });
+    }
+
+    spawnCoin(x, y, z) {
+        if (this.fallback2D) {
+            this.coinsList.push({
+                x,
+                y,
+                z,
+                baseY: y,
+                phase: Math.random() * Math.PI * 2
+            });
+            return;
+        }
+
+        const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16);
+        const coinMat = new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.35,
+            metalness: 0.75,
+            roughness: 0.2
+        });
+        const mesh = new THREE.Mesh(coinGeo, coinMat);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.position.set(x, y, z);
+        this.scene.add(mesh);
+
+        this.coinsList.push({
+            mesh,
+            x,
+            y,
+            z,
+            baseY: y,
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+
+    spawnCoinLine(lane, zStart, zEnd, yHeight, count) {
+        for (let i = 0; i < count; i++) {
+            const t = count === 1 ? 0 : i / (count - 1);
+            const z = zStart + (zEnd - zStart) * t;
+            this.spawnCoin(LANES[lane], yHeight, z);
+        }
+    }
+
+    spawnCoinArc(lane, centerZ, isJumpArc) {
+        const count = 5;
+        for (let i = 0; i < count; i++) {
+            const t = (i / (count - 1)) * 2 - 1;
+            const z = centerZ - t * 3.8;
+            const y = isJumpArc ? 0.8 + (1 - t * t) * 2.1 : 0.65;
+            this.spawnCoin(LANES[lane], y, z);
+        }
+    }
+
+    spawnPowerupItem(lane, zPos, yPos) {
+        const types = ['magnet', 'superShoes', 'multiplier', 'hoverboard'];
+        const type = types[Math.floor(Math.random() * types.length)];
+
+        if (this.fallback2D) {
+            this.powerupItems.push({
+                type,
+                x: LANES[lane],
+                y: yPos,
+                z: zPos,
+                baseY: yPos
+            });
+            return;
+        }
+
+        const colorMap = {
+            magnet: 0xf43f5e,
+            superShoes: 0x22c55e,
+            multiplier: 0x3b82f6,
+            hoverboard: 0x06b6d4
+        };
+
+        const group = new THREE.Group();
+        const core = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.55, 0),
+            new THREE.MeshStandardMaterial({
+                color: colorMap[type],
+                emissive: colorMap[type],
+                emissiveIntensity: 0.45,
+                roughness: 0.2
+            })
+        );
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.72, 0.06, 8, 24),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        group.add(core, ring);
+        group.position.set(LANES[lane], yPos, zPos);
+        this.scene.add(group);
+
+        this.powerupItems.push({
+            type,
+            mesh: group,
+            x: LANES[lane],
+            y: yPos,
+            z: zPos,
+            baseY: yPos
+        });
+    }
+
+    spawnBurstParticles(origin, colorHex, count = 14) {
+        if (this.fallback2D) return;
+        const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        for (let i = 0; i < count; i++) {
+            const m = new THREE.Mesh(geo, mat);
+            m.position.set(origin.x, origin.y + 0.9, origin.z);
+            this.scene.add(m);
+            this.particles.push({
+                mesh: m,
+                vx: (Math.random() - 0.5) * 11,
+                vy: Math.random() * 8 + 2,
+                vz: (Math.random() - 0.5) * 11,
+                life: 0.55
+            });
+        }
+    }
+
+    updateParticles(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.life -= dt;
+            pt.mesh.position.x += pt.vx * dt;
+            pt.mesh.position.y += pt.vy * dt;
+            pt.mesh.position.z += pt.vz * dt;
+            pt.vy -= 22 * dt;
+            pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.8));
+            if (pt.life <= 0) {
+                this.scene.remove(pt.mesh);
+                this.particles.splice(i, 1);
+            }
+        }
+    }
+
+    renderFrame() {
+        if (this.fallback2D) {
+            this.renderFallback2D();
+            return;
+        }
+        this.renderer.render(this.scene, this.camera);
+    }
+
+    renderFallback2D() {
+        const ctx = this.fallbackCtx;
+        if (!ctx) return;
+        const w = this.fallbackCanvas.width;
+        const h = this.fallbackCanvas.height;
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+
+        const trackW = Math.min(420, w * 0.85);
+        const left = (w - trackW) / 2;
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(left, 0, trackW, h);
+
+        for (let i = 0; i < 3; i++) {
+            const lx = left + (trackW / 3) * (i + 0.5);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.setLineDash([28, 22]);
+            ctx.lineDashOffset = -(this.distanceTraveled * 18) % 50;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(lx, 0);
+            ctx.lineTo(lx, h);
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        const mapX = (x) => left + trackW * 0.5 + (x / 2.7) * (trackW / 3);
+        const playerScreenY = h * 0.74 - this.playerY * 26;
+
+        this.obstacles.forEach((obs) => {
+            const sy = h * 0.74 + obs.z * 14;
+            if (sy < -80 || sy > h + 80) return;
+            const ox = mapX(obs.x);
+            ctx.fillStyle = obs.type === 'train' ? '#2563eb' : '#ef4444';
+            ctx.fillRect(ox - 34, sy - 42, 68, 44);
+        });
+
+        this.coinsList.forEach((c) => {
+            const sy = h * 0.74 + c.z * 14 - c.y * 18;
+            if (sy < -40 || sy > h + 40) return;
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(mapX(c.x), sy, 12, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        const px = mapX(this.playerGroup ? this.playerGroup.position.x : this.targetX);
+        ctx.save();
+        ctx.translate(px, playerScreenY);
+        if (this.state === STATE.FALLING) {
+            ctx.rotate(-this.fallAngle);
+        }
+        ctx.fillStyle = '#ef4444';
+        const bodyH = this.isRolling ? 24 : 46;
+        ctx.fillRect(-16, -bodyH, 32, bodyH);
+        ctx.restore();
+    }
+
+    animate() {
+        requestAnimationFrame(this.animate);
+
+        const dt = Math.min(this.clock.getDelta(), 0.05);
+
+        if (this.state === STATE.MENU) {
+            if (!this.fallback2D) {
+                this.runCycle += dt * 7;
+                this.animateCharacterLimbs(0.4);
+                this.camera.position.x = Math.sin(performance.now() * 0.0008) * 1.4;
+                this.camera.lookAt(0, 2.0, -10);
+            }
+            this.renderFrame();
+            return;
+        }
+
+        if (this.state === STATE.PAUSED || this.state === STATE.GAMEOVER) {
+            this.renderFrame();
+            return;
+        }
+
+        if (this.state === STATE.FALLING) {
+            this.updateFallingBack(dt);
+            this.renderFrame();
+            return;
+        }
+
+        // Cronômetro roda até pegar a primeira moeda e fica congelado após isso
+        if (!this.stopwatchStopped) {
+            this.stopwatchTime += dt;
+        }
+
+        this.currentSpeed = Math.min(this.maxSpeed, this.baseSpeed + this.distanceTraveled * 0.0075);
+        const dz = this.currentSpeed * dt;
+        this.distanceTraveled += dz;
+
+        const mult = this.powerups.multiplier > 0 ? 2 : 1;
+        this.score += dz * 1.6 * mult;
+
+        if (this.coinComboTimer > 0) {
+            this.coinComboTimer -= dt;
+            if (this.coinComboTimer <= 0) this.coinCombo = 0;
+        }
+
+        let powerupsChanged = false;
+        ['magnet', 'superShoes', 'multiplier', 'hoverboard'].forEach((key) => {
+            if (this.powerups[key] > 0) {
+                this.powerups[key] = Math.max(0, this.powerups[key] - dt);
+                powerupsChanged = true;
+                if (this.powerups[key] === 0 && !this.fallback2D) {
+                    if (key === 'hoverboard') this.hoverboardMesh.visible = false;
+                    if (key === 'magnet') this.magnetAura.visible = false;
+                }
+            }
+        });
+        if (!this.fallback2D && this.magnetAura.visible) {
+            this.magnetAura.rotation.z += dt * 4;
+        }
+
+        if (!this.fallback2D) {
+            this.trackTexture.offset.y -= dz * 0.0538;
+            this.sceneryChunks.forEach((chunk) => {
+                chunk.position.z += dz;
+                if (chunk.position.z > 32) {
+                    chunk.position.z -= 240;
+                }
+            });
+        }
+
+        this.nextSpawnZ += dz;
+        while (this.nextSpawnZ > -150) {
+            this.spawnWave();
+        }
+
+        if (this.guardAlertTimer > 0) {
+            this.guardAlertTimer -= dt;
+            this.guardDistance = THREE.MathUtils.lerp(this.guardDistance, 2.5, dt * 4);
+        } else {
+            this.guardDistance = THREE.MathUtils.lerp(this.guardDistance, 7.2, dt * 1.4);
+        }
+        document.getElementById('guard-warning').classList.toggle('hidden', this.guardDistance > 4.2);
+
+        const currentPlayerX = this.fallback2D ? this.targetX : this.playerGroup.position.x;
+        const prevX = currentPlayerX;
+        const diffX = this.targetX - prevX;
+        const maxStepX = LANE_SWITCH_SPEED * dt;
+        const nextPlayerX = Math.abs(diffX) <= maxStepX
+            ? this.targetX
+            : prevX + Math.sign(diffX) * maxStepX;
+
+        if (!this.fallback2D) {
+            this.guardGroup.position.x = THREE.MathUtils.lerp(this.guardGroup.position.x, nextPlayerX, dt * 8);
+            this.guardGroup.position.y = THREE.MathUtils.lerp(this.guardGroup.position.y, this.playerY, dt * 10);
+            this.guardGroup.position.z = this.guardDistance;
+            this.guardLeftLeg.rotation.x = Math.sin(this.runCycle * 1.2) * 0.7;
+            this.guardRightLeg.rotation.x = -Math.sin(this.runCycle * 1.2) * 0.7;
+
+            this.playerGroup.position.x = nextPlayerX;
+            const lateralTilt = Math.max(-0.08, Math.min(0.08, (nextPlayerX - this.targetX) * 0.04));
+            this.playerBody.rotation.z = lateralTilt;
+        }
+
+        let supportedGroundY = 0;
+
+        for (let i = this.obstacles.length - 1; i >= 0; i--) {
+            const obs = this.obstacles[i];
+            const moveStep = (this.currentSpeed + obs.speedOffset) * dt;
+            obs.z += moveStep;
+            if (!this.fallback2D && obs.mesh) {
+                obs.mesh.position.z = obs.z;
+            }
+
+            const oz = obs.z;
+            const halfLen = obs.length / 2;
+            const frontZ = oz + halfLen;
+            const backZ = oz - halfLen;
+
+            if (obs.type === 'train') {
+                const sameLane = Math.abs(nextPlayerX - LANES[obs.lane]) < 1.05;
+
+                if (obs.hasRamp && sameLane) {
+                    const rampStartZ = frontZ + obs.rampLength;
+                    if (0 <= rampStartZ && 0 >= frontZ - 0.3) {
+                        const progress = Math.max(0, Math.min(1, (rampStartZ - 0) / obs.rampLength));
+                        const rampY = progress * TRAIN_HEIGHT;
+                        if (this.playerY <= rampY + 0.45) {
+                            supportedGroundY = Math.max(supportedGroundY, rampY);
+                        }
+                    }
+                }
+
+                if (sameLane && 0 <= frontZ + 0.2 && 0 >= backZ - 0.2) {
+                    if (this.playerY >= TRAIN_HEIGHT - 0.45) {
+                        supportedGroundY = Math.max(supportedGroundY, TRAIN_HEIGHT);
+                    }
+                }
+            }
+
+            if (backZ > 18) {
+                if (!this.fallback2D && obs.mesh) {
+                    this.scene.remove(obs.mesh);
+                }
+                this.obstacles.splice(i, 1);
+            }
+        }
+
+        this.groundY = supportedGroundY;
+        if (this.jumpBufferTimer > 0) {
+            this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+        }
+
+        if (this.playerY > this.groundY || this.playerVy > 0) {
+            this.playerVy += GRAVITY * dt;
+            this.playerY += this.playerVy * dt;
+            if (this.playerY <= this.groundY) {
+                this.playerY = this.groundY;
+                this.playerVy = 0;
+                this.isJumping = false;
+                if (this.jumpBufferTimer > 0) {
+                    this.jump();
+                }
+            } else {
+                this.isJumping = true;
+            }
+        } else {
+            this.playerY = this.groundY;
+            this.isJumping = false;
+        }
+
+        if (!this.fallback2D) {
+            this.playerGroup.position.y = this.playerY;
+        }
+
+        if (this.isRolling) {
+            this.rollTimer -= dt;
+            if (!this.fallback2D) {
+                this.playerBody.scale.y = 0.5;
+                this.playerBody.rotation.x = -0.22;
+            }
+            if (this.rollTimer <= 0) {
+                this.isRolling = false;
+                if (!this.fallback2D) {
+                    this.playerBody.scale.y = 1;
+                    this.playerBody.rotation.x = 0.06;
+                }
+            }
+        } else if (!this.fallback2D) {
+            this.playerBody.scale.y = 1;
+            this.playerBody.rotation.x = 0.06;
+        }
+
+        this.runCycle += dt * (this.currentSpeed * 0.58);
+        if (!this.fallback2D) {
+            this.animateCharacterLimbs(1);
+        }
+
+        this.checkObstacleCollisions(prevX, nextPlayerX);
+        if (this.state !== STATE.PLAYING) {
+            this.renderFrame();
+            return;
+        }
+
+        // Coleta de moedas: ao pegar a primeira moeda, para o cronômetro e exibe o aviso sem pausar o jogo
+        for (let i = this.coinsList.length - 1; i >= 0; i--) {
+            const c = this.coinsList[i];
+            c.z += dz;
+            c.y = c.baseY + Math.sin(performance.now() * 0.006 + c.phase) * 0.14;
+
+            if (this.powerups.magnet > 0 && c.z > -24 && c.z < 4) {
+                c.x = THREE.MathUtils.lerp(c.x, nextPlayerX, dt * 11);
+                c.y = THREE.MathUtils.lerp(c.y, this.playerY + 1.0, dt * 11);
+                c.z = THREE.MathUtils.lerp(c.z, 0, dt * 8);
+            }
+
+            if (!this.fallback2D && c.mesh) {
+                c.mesh.position.set(c.x, c.y, c.z);
+                c.mesh.rotation.z += dt * 4.5;
+            }
+
+            const dx = Math.abs(c.x - nextPlayerX);
+            const dy = Math.abs(c.y - (this.playerY + 0.95));
+            const dzCoin = Math.abs(c.z);
+
+            if (dx < 0.95 && dy < 1.25 && dzCoin < 1.1) {
+                this.coins += 1;
+                this.score += 15 * mult;
+                this.coinCombo += 1;
+                this.coinComboTimer = 1.2;
+                this.sound.playCoin(this.coinCombo);
+                this.spawnBurstParticles({ x: c.x, y: c.y, z: c.z }, 0xfde047, 8);
+                if (!this.fallback2D && c.mesh) {
+                    this.scene.remove(c.mesh);
+                }
+                this.coinsList.splice(i, 1);
+                this.stopStopwatchOnCoin();
+                continue;
+            }
+
+            if (c.z > 14) {
+                if (!this.fallback2D && c.mesh) {
+                    this.scene.remove(c.mesh);
+                }
+                this.coinsList.splice(i, 1);
+            }
+        }
+
+        // Power-ups
+        for (let i = this.powerupItems.length - 1; i >= 0; i--) {
+            const p = this.powerupItems[i];
+            p.z += dz;
+            p.y = p.baseY + Math.sin(performance.now() * 0.005) * 0.2;
+            if (!this.fallback2D && p.mesh) {
+                p.mesh.position.set(p.x, p.y, p.z);
+                p.mesh.rotation.y += dt * 3.5;
+            }
+
+            const dx = Math.abs(p.x - nextPlayerX);
+            const dy = Math.abs(p.y - (this.playerY + 1.0));
+            const dzItem = Math.abs(p.z);
+
+            if (dx < 1.05 && dy < 1.35 && dzItem < 1.2) {
+                this.applyPowerup(p.type);
+                this.spawnBurstParticles({ x: p.x, y: p.y, z: p.z }, 0x38bdf8, 14);
+                if (!this.fallback2D && p.mesh) {
+                    this.scene.remove(p.mesh);
+                }
+                this.powerupItems.splice(i, 1);
+                continue;
+            }
+
+            if (p.z > 14) {
+                if (!this.fallback2D && p.mesh) {
+                    this.scene.remove(p.mesh);
+                }
+                this.powerupItems.splice(i, 1);
+            }
+        }
+
+        if (!this.fallback2D) {
+            this.updateParticles(dt);
+            const targetCamX = nextPlayerX * 0.55;
+            const targetCamY = 6.2 + this.playerY * 0.72;
+            this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, dt * 7);
+            this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, targetCamY, dt * 6);
+            this.camera.lookAt(nextPlayerX * 0.35, 2.0 + this.playerY * 0.55, -12);
+        }
+
+        this.updateHUD(powerupsChanged);
+        this.renderFrame();
+    }
+
+    animateCharacterLimbs(intensity) {
+        if (this.isJumping) {
+            this.leftLeg.rotation.x = 0.42;
+            this.rightLeg.rotation.x = -0.32;
+            this.leftArm.rotation.x = -0.45;
+            this.rightArm.rotation.x = 0.35;
+        } else {
+            const swing = Math.sin(this.runCycle) * 0.72 * intensity;
+            this.leftLeg.rotation.x = swing;
+            this.rightLeg.rotation.x = -swing;
+            this.leftArm.rotation.x = -swing * 0.75;
+            this.rightArm.rotation.x = swing * 0.75;
+        }
+    }
+
+    checkObstacleCollisions(prevX, pX) {
+        const pBottom = this.playerY;
+        const pTop = this.playerY + (this.isRolling ? 0.95 : 2.15);
+
+        for (let i = this.obstacles.length - 1; i >= 0; i--) {
+            const obs = this.obstacles[i];
+            const oz = obs.z;
+            const halfLen = obs.length / 2;
+            const frontZ = oz + halfLen;
+            const backZ = oz - halfLen;
+
+            if (frontZ < -0.55 || backZ > 0.55) continue;
+
+            const laneX = LANES[obs.lane];
+            if (Math.abs(pX - laneX) >= 0.92) continue;
+
+            if (obs.type === 'train') {
+                if (pBottom >= TRAIN_HEIGHT - 0.45) continue;
+
+                if (obs.hasRamp && frontZ > -0.25) {
+                    this.playerY = TRAIN_HEIGHT;
+                    if (!this.fallback2D) {
+                        this.playerGroup.position.y = TRAIN_HEIGHT;
+                    }
+                    continue;
+                }
+
+                const wasOutsideLane = Math.abs(prevX - laneX) >= 0.92;
+                if (wasOutsideLane && frontZ < halfLen * 0.85) {
+                    this.handleSideStumble(obs.lane);
+                    return;
+                }
+
+                if (this.consumeHoverboardIfActive(i)) return;
+                this.beginFallBack('Você bateu de frente com um trem!');
+                return;
+            }
+
+            if (obs.type === 'lowBarrier') {
+                if (pBottom < 1.02) {
+                    if (this.consumeHoverboardIfActive(i)) return;
+                    this.beginFallBack('Você tropeçou na barreira baixa! Pule por cima.');
+                    return;
+                }
+            } else if (obs.type === 'highBarrier') {
+                if (pTop > 1.38 && pBottom < 2.55) {
+                    if (this.consumeHoverboardIfActive(i)) return;
+                    this.beginFallBack('Você bateu na barreira alta! Deslize por baixo.');
+                    return;
+                }
+            } else if (obs.type === 'fullBlock') {
+                if (pBottom < 2.4) {
+                    if (this.consumeHoverboardIfActive(i)) return;
+                    this.beginFallBack('Bloqueio total na pista! Troque de trilho.');
+                    return;
+                }
+            }
+        }
+    }
+
+    handleSideStumble(blockedLane) {
+        this.sound.playStumble();
+        const safeLane = blockedLane === 0 ? 1 : blockedLane === 2 ? 1 : (this.targetX < 0 ? 0 : 2);
+        this.currentLane = safeLane;
+        this.targetX = LANES[safeLane];
+        if (!this.fallback2D) {
+            this.playerGroup.position.x = LANES[safeLane];
+        }
+
+        if (this.guardAlertTimer > 0.4) {
+            this.beginFallBack('Você bateu na lateral do trem e o guarda te pegou!');
+        } else {
+            this.guardAlertTimer = 4.5;
+            this.guardDistance = 2.4;
+            this.showToast('⚠️ CUIDADO! O GUARDA SE APROXIMOU!');
+        }
+    }
+
+    consumeHoverboardIfActive(obstacleIndex) {
+        if (this.powerups.hoverboard > 0) {
+            this.powerups.hoverboard = 0;
+            if (!this.fallback2D) {
+                this.hoverboardMesh.visible = false;
+                this.spawnBurstParticles(this.playerGroup.position, 0x06b6d4, 24);
+            }
+            this.sound.playStumble();
+            this.showToast('💥 ESCUDO SALVOU VOCÊ!');
+
+            const obs = this.obstacles[obstacleIndex];
+            if (obs) {
+                if (!this.fallback2D && obs.mesh) {
+                    this.scene.remove(obs.mesh);
+                }
+                this.obstacles.splice(obstacleIndex, 1);
+            }
+            this.updateHUD(true);
+            return true;
+        }
+        return false;
+    }
+
+    applyPowerup(type) {
+        this.sound.playPowerup();
+        if (type === 'magnet') {
+            this.powerups.magnet = 11;
+            if (!this.fallback2D) this.magnetAura.visible = true;
+            this.showToast('🧲 ÍMÃ DE MOEDAS ATIVO!');
+        } else if (type === 'superShoes') {
+            this.powerups.superShoes = 11;
+            this.showToast('👟 SUPER TÊNIS DE PULO!');
+        } else if (type === 'multiplier') {
+            this.powerups.multiplier = 12;
+            this.showToast('⭐ PONTUAÇÃO 2X ATIVA!');
+        } else if (type === 'hoverboard') {
+            this.hoverboardCharges = Math.min(3, this.hoverboardCharges + 1);
+            this.showToast('🛹 +1 PRANCHA ESCUDO COLETADA!');
+        }
+        this.updateHUD(true);
+    }
+
+    updateHUD() {
+        const formattedScore = String(Math.floor(this.score)).padStart(6, '0');
+        document.getElementById('hud-score').textContent = formattedScore;
+        document.getElementById('hud-coins').textContent = this.coins;
+        document.getElementById('hud-stopwatch').textContent = formatStopwatch(this.stopwatchTime);
+        document.getElementById('hud-multiplier').textContent = this.powerups.multiplier > 0 ? '2x' : '1x';
+        document.getElementById('hud-board-count').textContent = this.hoverboardCharges;
+
+        const container = document.getElementById('active-powerups');
+        const items = [
+            { key: 'magnet', label: '🧲 Ímã', max: 11, color: 'bg-rose-500' },
+            { key: 'superShoes', label: '👟 Super Tênis', max: 11, color: 'bg-emerald-400' },
+            { key: 'multiplier', label: '⭐ Pontos 2x', max: 12, color: 'bg-sky-400' },
+            { key: 'hoverboard', label: '🛹 Escudo', max: 12, color: 'bg-cyan-400' }
+        ];
+
+        let html = '';
+        items.forEach((item) => {
+            const rem = this.powerups[item.key];
+            if (rem > 0) {
+                const pct = Math.max(0, Math.min(100, (rem / item.max) * 100));
+                html += `
+                    <div class="bg-indigo-950/80 border border-white/30 rounded-xl px-2.5 py-1 shadow">
+                        <div class="flex justify-between text-[11px] font-bold text-white mb-0.5">
+                            <span>${item.label}</span>
+                            <span>${rem.toFixed(1)}s</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+                            <div class="powerup-bar-fill h-full ${item.color}" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+        });
+        container.innerHTML = html;
+    }
+}
+
+function initMetroRush() {
+    if (window.game) return;
+    try {
+        window.game = new MetroRushGame();
+        window.startMetroRush = () => {
+            if (window.game) window.game.startGame();
+        };
+    } catch (err) {
+        console.error('Erro ao inicializar Metro Rush 3D:', err);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMetroRush);
+} else {
+    initMetroRush();
+}
+</script>
+</body>
+</html>
